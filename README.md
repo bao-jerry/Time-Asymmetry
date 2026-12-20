@@ -2,7 +2,7 @@
 
 **Jerry Bao**
 
-**arXiv** · Link forthcoming <!-- Replace with [arXiv](https://arxiv.org/abs/ARXIV_ID) -->
+**Paper:** arXiv link forthcoming <!-- Replace with [arXiv](https://arxiv.org/abs/ARXIV_ID) -->
 
 ## Abstract
 
