@@ -1,0 +1,12 @@
+# Python and local development
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.vscode/
+.idea/
+
+# Downloaded traces, prepared inputs and local simulation runs
+/data/
+/results/*.npz
+/reproduction/
