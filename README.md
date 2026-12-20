@@ -1,6 +1,4 @@
-# Optimal Latency LLM Scheduling: What Is Impossible and What Is Achievable?
-
-## This repository contains the experimental code for the paper.
+# Experimental Code for *Optimal Latency LLM Scheduling: What Is Impossible and What Is Achievable?*
 
 **Jerry Bao**
 
