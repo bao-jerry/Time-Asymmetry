@@ -1,5 +1,7 @@
 # Optimal Latency LLM Scheduling: What Is Impossible and What Is Achievable?
 
+## This repository contains the experimental code for the paper.
+
 **Jerry Bao**
 
 **arXiv** · Link forthcoming <!-- Replace with [arXiv](https://arxiv.org/abs/ARXIV_ID) -->
