@@ -125,7 +125,7 @@ def plot_trace(directory, setting, points):
                ncol=5, fontsize=9, handlelength=2.0, columnspacing=1.5, frameon=False)
     fig.text(0.5, -0.009, r"Burst size $n$ (requests)" if burst else r"Memory load $\rho$",
              ha="center", fontsize=10)
-    fig.savefig(directory / f"trace_{setting}.pdf", bbox_inches="tight", pad_inches=0.025)
+    fig.savefig(directory / f"trace_{setting}.pdf", bbox_inches="tight", pad_inches=0.025, metadata={"CreationDate": None})
     plt.close(fig)
 
 
@@ -208,7 +208,7 @@ def plot_adversarial(directory):
         ax.set_title(title, fontsize=11.5, weight="bold", pad=16)
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=2,
                frameon=False, fontsize=11, handlelength=2.6)
-    fig.savefig(directory / "adversarial_combined.pdf")
+    fig.savefig(directory / "adversarial_combined.pdf", metadata={"CreationDate": None})
     plt.close(fig)
 
     for throughput in (False, True):
@@ -245,7 +245,7 @@ def plot_adversarial(directory):
         )
         bounds = Bbox.from_bounds(0, 0, width, height + 0.32)
         filename = "adversarial_throughput.pdf" if throughput else "adversarial.pdf"
-        fig.savefig(directory / filename, bbox_inches=bounds)
+        fig.savefig(directory / filename, bbox_inches=bounds, metadata={"CreationDate": None})
         plt.close(fig)
 
 

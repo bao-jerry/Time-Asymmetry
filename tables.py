@@ -143,7 +143,7 @@ def table(fig, box, headers, rows, winners=()):
 
 def render(cells, path):
     plt.rcParams.update({"pdf.fonttype": 42, "text.color": INK})
-    with PdfPages(path) as pdf:
+    with PdfPages(path, metadata={"CreationDate": None}) as pdf:
         fig = plt.figure(figsize=(8.5, 11.7))
         fig.text(.06, .946, "Time-Asymmetry relative to five baselines", size=17, weight="bold")
         fig.text(.06, .918, "Positive values favor Time-Asymmetry. Each row uses the baseline as its denominator.", size=10)
