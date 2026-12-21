@@ -1,4 +1,4 @@
-# Experimental Code for *Optimal Latency LLM Scheduling: What Is Impossible vs. What Is Achievable*
+# Experimental Code for *Optimal LLM Scheduling: What Is Impossible vs. What Is Achievable*
 
 **Jerry Bao**
 
