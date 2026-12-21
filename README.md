@@ -10,65 +10,36 @@ Up to now, formulating an LLM scheduling algorithm that approaches the mean end-
 
 ## Reproduce Section 8 from saved results
 
-Use Python 3.12 and run these commands from the repository root. The included CSVs are enough to recreate Figures 1 through 3, Table 2, and the scheduling time summaries. You don't need a GPU or the original traces.
+Use Python 3.12 and run the commands from the repository root. The recorded measurements are included, so you can regenerate [Figure 1](results/trace_burst.pdf), [Figure 2](results/trace_continuous.pdf), [Figure 3](results/adversarial_combined.pdf) and [Tables 2–6](results/tables.pdf) ([CSV](results/tables.csv)) without downloading traces.
 
-```powershell
+```sh
 python -m pip install -r requirements.txt
-python -B -m unittest discover -s tests
 python -B plot.py --out results
+python -B tables.py --out results
 python -B overhead.py --out results
 ```
 
-`plot.py` regenerates the following files in `results/` and prints the percentages reported in Section 8.1.
-
-| Paper result | File |
-|---|---|
-| Figure 1 (Burst arrivals) | `trace_burst.pdf` |
-| Figure 2 (Continuous arrivals) | `trace_continuous.pdf` |
-| Figure 3 (Adversarial bursts) | `adversarial.pdf` |
-| Table 2 (Head-to-head comparisons) | `table2.csv` |
-
-Request latency is measured in logical timesteps. `overhead.py` reports CPU scheduling time from the saved measurements in `results/timings/`.
+Tables 2–5 report Time-Asymmetry's average percentage improvement over each baseline. Table 6 compares latency with lower bounds on the optimum and throughput with upper bounds. The overhead script reports median CPU scheduling times from the saved measurements.
 
 ## Rerun the simulations
 
-### Prepare the traces
-
-With the dependencies installed, run
-
-```powershell
+```sh
+python -B -m unittest discover -s tests
 python -B prepare_traces.py
-```
-
-This downloads about 1.86 GB to `data/raw/`, verifies the SHA-256 checksums, and saves each request's prompt and output lengths as a pair. Allow about 2.1 GB for the raw and prepared traces. To reuse existing downloads, place the files below in `data/raw/` with their original names before running the script.
-
-| Trace | Requests |
-|---|---:|
-| [Azure 2024 Conversation](https://github.com/Azure/AzurePublicDataset/releases/download/dataset-llm-2024/AzureLLMInferenceTrace_conv_1week.csv) | 27,303,999 |
-| [Azure 2024 Code](https://github.com/Azure/AzurePublicDataset/releases/download/dataset-llm-2024/AzureLLMInferenceTrace_code_1week.csv) | 16,803,695 |
-| [Mooncake ToolAgent](https://raw.githubusercontent.com/kvcache-ai/Mooncake/f6efa278f3378df138c344f24754ace021e0f8e4/FAST25-release/traces/toolagent_trace.jsonl) | 23,608 |
-| [Qwen-Bailian Thinking](https://media.githubusercontent.com/media/alibaba-edu/qwen-bailian-usagetraces-anon/5f7439c51ec248a0c585f7d90a41a6f57773b912/qwen_thinking_blksz_16.jsonl) | 10,812 |
-
-### Run and verify
-
-```powershell
 python -B run.py --out reproduction
 python -B run.py --verify --out reproduction
 python -B plot.py --out reproduction
 ```
 
-The first command creates `reproduction/`. For a fresh run, this directory must not already exist. To resume an interrupted run, use `python -B run.py --resume --out reproduction`. Add `--workers 1` to reduce memory use.
+The [trace preparation script](prepare_traces.py) downloads Azure 2024 Conversation and Code, Mooncake ToolAgent and Qwen-Bailian Thinking, verifies their checksums and extracts paired prompt and output lengths. Allow about 2.1 GB for the traces. To reuse downloads, place the original files in `data/raw/`.
 
-By default, `run.py` simulates 180 burst workloads, 180 continuous workloads, and five adversarial bursts. All six schedulers receive the same requests and exact output lengths. The plots require the full set of workloads.
+Start with a new output directory. To resume an interrupted run, add `--resume` to the simulation command. Verification checks all six schedulers on 365 workloads and recomputes the metrics and bounds from saved start times.
 
-`--verify` checks the new run against its saved workloads, verifies memory limits, and recomputes latencies and lower bounds. It rebuilds `runs.csv` and `adversarial.csv`. The per-workload files it needs are excluded from Git. Run `plot.py` to generate the figures and `table2.csv`.
+Run the separate continuous throughput sweep before generating the tables. The [throughput guide](throughput/README.md) explains the backlog test and the faster C++ option.
 
-### Measure CPU scheduling time on Windows
-
-After the full simulation, run
-
-```powershell
-python -B overhead.py --out reproduction --measure reproduction/timings
+```sh
+python -B throughput/run.py --python --workers 1 --runs reproduction/windows --out reproduction/continuous_throughput.csv
+python -B tables.py --out reproduction
 ```
 
-Use a new directory for `--measure` each time. The script checks Time-Asymmetry's start times against the saved schedules. Timing excludes compilation, input loading, and verification.
+To measure scheduling overhead on Windows, run `python -B overhead.py --out reproduction --measure reproduction/timings` with a new timing directory. Timings depend on the machine.

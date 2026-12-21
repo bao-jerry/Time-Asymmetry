@@ -3,7 +3,6 @@
 import csv
 import tempfile
 import unittest
-from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
@@ -52,14 +51,12 @@ class Workloads(unittest.TestCase):
             self.assertEqual(len({key.casefold() for key in rows[0]}), len(rows[0]))
             with patch.multiple(plot, TRACES=["qwen"], CAPACITIES=[9], SEEDS=[854, 855],
                                 SWEEPS={"burst": [55], "continuous": [0.8]}):
-                ratios, means = plot.read_runs(p)
+                ratios = plot.read_runs(p)
                 self.assertEqual(len(ratios), 12)
-                for key, latency in means.items():
+                for key in ratios:
                     setting, _, _, _, method = key
                     group = [r for r in rows if r["setting"] == setting and r["method"] == method]
                     self.assertEqual(len(group), 2)
-                    self.assertEqual(latency, sum(Fraction(int(r["total_latency"]), int(r["n"]))
-                                                  for r in group) / 2)
                     self.assertEqual(ratios[key], sum(float(r["ratio_upper"]) for r in group) / 2)
                 rows[0]["input_sha256"] = "mismatch"
                 with (p / "runs.csv").open("w", newline="") as f:
@@ -77,7 +74,7 @@ class Workloads(unittest.TestCase):
         schedules, rows = run.evaluate(case, x, rate, steps, mean)
         self.assertEqual(set(schedules), {"requests", "time_asymmetry_counts", "baseline_counts"})
         for row in rows:
-            self.assertEqual((row["B"], row["n_over_B"]), (120, 4))
+            self.assertEqual(row["makespan_lower"], 40)
             if row["method"] != "time_asymmetry":
                 self.assertEqual(row["mean_latency"], 5 * (6 * 2 + 1) / 2)
 
@@ -103,14 +100,35 @@ class Workloads(unittest.TestCase):
                         for field in (
                             "total_latency",
                             "peak_used",
-                            "waited",
+                            "p100",
                             "opt_lower_total",
-                            "price_shift",
+                            "makespan_lower",
                             "ratio_upper",
-                            "B",
-                            "n_over_B",
                         ):
                             self.assertEqual(row[field], expected[field])
+
+    def test_latency_includes_waiting_and_uses_nearest_rank(self):
+        # Equal lengths, only one request fits at a time. The last ten
+        # arrive a step later and therefore have one less step of latency.
+        arrivals = [0] * 10 + [1] * 10
+        x = np.array([(a, 2, 2) for a in arrivals], dtype=np.int64)
+        _, rows = run.evaluate(Case("azure_chat", 4, 1, rho=0.5), x, 1, 2, 7)
+        for row in rows:
+            self.assertEqual((row["P95"], row["P99"]), (37, 39))
+            self.assertEqual((row["P95_lower_bound"], row["P99_lower_bound"]), (2, 2))
+            self.assertEqual(row["total_latency"], 410)
+            self.assertEqual(row["p100"], "")
+
+    def test_tail_ranks_differ_from_each_other_and_maximum(self):
+        # All jobs fit together, so each latency equals its output length.
+        for n, expected in [(100, (95, 99)), (101, (96, 100))]:
+            x = np.array([(0, 1, o) for o in range(n, 0, -1)], dtype=np.int64)
+            case = Case("azure_chat", 10000, 1, n=n)
+            _, rows = run.evaluate(case, x, 0, 0, 0)
+            for row in rows:
+                self.assertEqual((row["P95"], row["P99"]), expected)
+                self.assertEqual((row["P95_lower_bound"], row["P99_lower_bound"]), expected)
+                self.assertEqual(row["p100"], n)
 
     def test_trace_replay(self):
         with tempfile.TemporaryDirectory() as dest:

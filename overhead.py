@@ -14,9 +14,10 @@ import numpy as np
 from numba import njit
 
 from schedulers.time_asymmetry import _conflict, schedule
-from workloads import CAPACITIES, LOADS, SEEDS, TRACES, Case
+from workloads import CAPACITIES, SEEDS, TRACES, Case
 
 BURST_SIZES = (1000, 100000)
+LOAD = 0.98
 
 
 @njit
@@ -116,7 +117,7 @@ def measure(directory, target):
     schedule(np.array([[0, 7, 2], [0, 2, 3], [0, 7, 1], [0, 8, 2]], np.int64), 15)
     replay(np.array([[0, 1, 5], [1, 3, 1], [1, 1, 1]], np.int64), 7, 4, counter)
     jobs = [Case(**r) for r in json.loads((directory / "cases.json").read_text())]
-    jobs = [c for c in jobs if not c.L and (c.rho or c.n in BURST_SIZES)]
+    jobs = [c for c in jobs if not c.L and (c.rho == LOAD or c.n in BURST_SIZES)]
     random.Random(854).shuffle(jobs)
     target.mkdir(parents=True, exist_ok=False)
     with (target / "burst.csv").open("w", newline="") as b, (
@@ -147,7 +148,7 @@ def measure(directory, target):
 
 
 def summarize(directory):
-    """Take burst medians and pool arrival timesteps for the continuous statistics."""
+    """Report burst medians and the median per arrival timestep at rho=0.98."""
     grid = {(t, M, seed) for t in TRACES for M in CAPACITIES for seed in SEEDS}
     bursts = defaultdict(dict)
     with (directory / "burst.csv").open(newline="") as f:
@@ -162,22 +163,19 @@ def summarize(directory):
             raise ValueError(f"Incomplete timings for n={n}")
         print(f"Burst of {n:,} requests, median {median(bursts[n].values()) / 1e6:.2f} ms")
 
+    rho = LOAD
     hist = Counter()
     streams = set()
     with (directory / "continuous.csv").open(newline="") as f:
         for r in csv.DictReader(f):
-            streams.add((r["trace"], int(r["M"]), int(r["seed"]), float(r["rho"])))
+            if float(r["rho"]) != rho:
+                continue
+            streams.add((r["trace"], int(r["M"]), int(r["seed"])))
             hist[int(r["ns"])] += int(r["count"])
-    if streams != {(*k, rho) for k in grid for rho in LOADS}:
+    if streams != grid:
         raise ValueError("Incomplete continuous timings")
-    total = hist.total()
-    avg = sum(ns * count for ns, count in hist.items()) / total
-    count = 0
-    for ns in sorted(hist):
-        count += hist[ns]
-        if 100 * count >= 99 * total:
-            print(f"{total:,} timesteps with arrivals, mean {avg/1000:.2f} us, p99 {ns/1000:.1f} us")
-            break
+    median_us = median(hist.elements()) / 1000
+    print(f"Continuous at rho={rho}, {hist.total():,} timesteps with arrivals, median {median_us:.2f} us")
 
 
 if __name__ == "__main__":

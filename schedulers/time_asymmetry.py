@@ -1,4 +1,4 @@
-"""Time-Asymmetry, Section 6 and Appendix A. All times are logical timesteps."""
+"""Time-Asymmetry, Section 6 and Appendix B. All times are logical timesteps."""
 
 from heapq import heappop, heappush
 from math import frexp

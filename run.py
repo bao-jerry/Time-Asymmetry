@@ -21,6 +21,7 @@ from workloads import (
     CAPACITIES,
     DATA,
     LOADS,
+    PERCENTILES,
     SEEDS,
     SIZES,
     TRACES,
@@ -40,9 +41,9 @@ def evaluate(case, x, rate, horizon, mean_volume, saved=None):
     result = {"requests": x}
     if case.L:
         n = case.n
-        lower, shift = bounds.burst_counts({(1, case.L): n}, M)
-        batch = min(n, M // 2)
-        alpha = (case.L + 1) / M
+        lower, _ = bounds.burst_counts({(1, case.L): n}, M)
+        max_time_lower = max(case.L, (n * mean_volume + M - 1) // M)
+        quantiles = {}
         grouped = adversarial.grouped_schedules(case)
         metrics = {}
         for name, counts in grouped.items():
@@ -57,29 +58,35 @@ def evaluate(case, x, rate, horizon, mean_volume, saved=None):
             raise ValueError("Invalid input order or type")
         if min(s.min(), o.min()) < 1 or int((s + o).max()) > M:
             raise ValueError("Invalid request size")
-        alpha = int((s + o).max()) / M
+        lower, _ = bounds.burst_total(x, M) if case.n else (bounds.continuous_total(x), None)
+        volumes = s * o + o * (o + 1) // 2
+        max_time_lower = ""
         if case.n:
-            lower, shift = bounds.burst_total(x, M)
-            batch = int(np.searchsorted(np.cumsum(np.sort(s + 1)), M, side="right"))
-        else:
-            lower, shift = bounds.continuous_total(x), None
-            batch = ""
-            v = s * o + o * (o + 1) // 2
+            max_time_lower = max(int(o.max()), (int(volumes.sum()) + M - 1) // M)
+        quantiles = {q: bounds.percentile(o, volumes, M if case.n else None, q)
+                     for q in PERCENTILES}
     rows = []
     for method in METHODS:
         if case.L:
-            total, waited, peak = metrics[
-                "time_asymmetry_counts" if method == "time_asymmetry" else "baseline_counts"
-            ]
+            key = "time_asymmetry_counts" if method == "time_asymmetry" else "baseline_counts"
+            total, _, peak = metrics[key]
+            last = int(np.flatnonzero(grouped[key])[-1]) + case.L
+            tails = {}
         else:
             starts = saved[method] if saved is not None else schedule(x, M, method, case.setting)
             if fingerprint(x) != digest:
                 raise ValueError(f"{method} modified the input")
             peak = validate(x, M, starts)
             wait = starts - arrivals
-            waited = int(np.count_nonzero(wait))
             total = int(wait.sum()) + int(o.sum())
             result[method] = starts.copy()
+            times = np.sort(wait + o)
+            last = int(times[-1]) if case.n else ""
+            tails = {q: int(times[(q*n + 99)//100 - 1]) for q in quantiles}
+            if any(tails[q] < quantiles[q] for q in quantiles):
+                raise ValueError("Percentile below the OPT lower bound")
+        if last and last < max_time_lower:
+            raise ValueError("Finish time below the OPT lower bound")
         if not 0 < lower <= total:
             raise ValueError(f"Invalid bound or schedule for {method}")
         rows.append(
@@ -89,24 +96,19 @@ def evaluate(case, x, rate, horizon, mean_volume, saved=None):
                 "M": M,
                 "seed": case.seed,
                 "n": n,
-                "B": batch,
-                "n_over_B": n / batch if batch else "",
+                **{f"P{q}": tails.get(q, "") for q in PERCENTILES},
+                **{f"P{q}_lower_bound": quantiles.get(q, "") for q in PERCENTILES},
+                "p100": last,
+                "makespan_lower": max_time_lower,
                 "L": case.L or "",
                 "m": case.m or "",
                 "rho": case.rho if horizon else "",
-                "arrival_rate": rate if horizon else "",
                 "arrival_steps": horizon,
-                "population_mean_volume": mean_volume,
-                "realized_rho": int(v.sum()) / (M * horizon) if horizon else "",
-                "sample_alpha": alpha,
                 "method": method,
                 "total_latency": total,
                 "mean_latency": total / n,
                 "opt_lower_total": lower,
-                "opt_lower_mean": lower / n,
                 "ratio_upper": total / lower,
-                "price_shift": shift if shift is not None else "",
-                "waited": waited,
                 "peak_used": peak,
                 "input_sha256": digest,
             }
@@ -137,7 +139,7 @@ def verify(directory, cases, data):
 
 
 def summarize(directory, cases):
-    """Write individual runs and the two series plotted in Figure 3."""
+    """Write individual runs and both adversarial series."""
     table = []
     comparisons = []
     for case in cases:
@@ -152,7 +154,11 @@ def summarize(directory, cases):
         baselines = [r for r in rows if r["method"] != "time_asymmetry"]
         if len({r["total_latency"] for r in baselines}) != 1:
             raise ValueError(f"Distinct baseline latencies for {case.label}")
+        if len({r["p100"] for r in baselines}) != 1:
+            raise ValueError(f"Distinct baseline throughputs for {case.label}")
         comparisons.append({
+            "time_asymmetry_share": time_asymmetry["makespan_lower"] / time_asymmetry["p100"],
+            "baseline_share": baselines[0]["makespan_lower"] / baselines[0]["p100"],
             "L": case.L,
             "m": case.m,
             "M": case.M,
@@ -171,84 +177,42 @@ def summarize(directory, cases):
             writer.writerows(data)
 
 
+def experiment_cases():
+    settings = [(n, 0) for n in SIZES] + [(0, r) for r in LOADS]
+    cases = [Case(t, M, seed, n, r) for t in TRACES for M in CAPACITIES
+             for seed in SEEDS for n, r in settings]
+    return cases + [theorem_burst(L, 4) for L in ADVERSARIAL_LENGTHS]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--data", type=Path, default=DATA, help="Prepared length-pair directory")
+    p.add_argument("--out", type=Path, default=Path("results"))
     p.add_argument("--workers", type=int, default=4)
-    p.add_argument("--suite", choices=("all", "traces", "adversarial"), default="all")
-    p.add_argument(
-        "--sizes",
-        nargs="*",
-        type=int,
-        default=SIZES,
-        help="Trace burst sizes. Pass no values to skip.",
-    )
-    p.add_argument(
-        "--loads", nargs="*", type=float, default=LOADS, help="Trace loads. Pass no values to skip."
-    )
-    p.add_argument("--seeds", nargs="+", type=int, default=SEEDS)
-    p.add_argument("--traces", nargs="+", choices=TRACES, default=list(TRACES))
-    p.add_argument("--memory", nargs="+", type=int, choices=CAPACITIES, default=CAPACITIES)
-    p.add_argument(
-        "--length",
-        nargs="+",
-        type=int,
-        default=ADVERSARIAL_LENGTHS,
-        help="Corollary 4.1 output lengths L",
-    )
-    p.add_argument(
-        "--multipliers", nargs="+", type=int, default=(4,), help="Corollary 4.1 values of m"
-    )
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--verify", action="store_true", help="Verify the saved cases and rebuild tables"
-    )
-    mode.add_argument("--resume", action="store_true", help="Complete the saved cases")
+    mode.add_argument("--verify", action="store_true", help="Validate saved schedules and recompute metrics")
+    mode.add_argument("--resume", action="store_true", help="Finish an interrupted sweep")
     args = p.parse_args()
-    directory = args.out.resolve()
-    manifest = directory / "cases.json"
     if args.workers < 1:
         p.error("Expected a positive worker count")
+    directory = args.out.resolve()
+    manifest = directory / "cases.json"
+    cases = experiment_cases()
     if args.verify or args.resume:
-        cases = [Case(**item) for item in json.loads(manifest.read_text())]
-        if args.verify:
-            verify(directory, cases, args.data)
-            summarize(directory, cases)
-            print(f"Verified {len(cases)} workloads and {len(cases) * len(METHODS)} schedules")
-            return
+        if json.loads(manifest.read_text()) != [asdict(c) for c in cases]:
+            raise ValueError("Saved workloads differ from the experiment grid")
     else:
-        if (
-            any(i <= 0 for i in args.sizes)
-            or any(not 0 < r < 1 for r in args.loads)
-            or min(args.seeds) < 0
-        ):
-            p.error("Use positive n, nonnegative seeds and 0 < rho < 1")
-        cases = []
-        if args.suite != "adversarial":
-            settings = [(n, 0) for n in args.sizes] + [(0, r) for r in args.loads]
-            cases.extend(
-                Case(t, M, s, n, r)
-                for t in args.traces
-                for M in args.memory
-                for s in args.seeds
-                for n, r in settings
-            )
-        if args.suite != "traces":
-            cases.extend(theorem_burst(L, m) for L in args.length for m in args.multipliers)
-        if not cases or len({c.label for c in cases}) != len(cases):
-            p.error("Expected a nonempty grid of unique cases")
         directory.mkdir(parents=True, exist_ok=False)
         manifest.write_text(json.dumps([asdict(c) for c in cases], indent=2))
-    begin = time.monotonic()
-    todo = [c for c in cases if not (directory / (c.label + ".npz")).exists()]
-    done = len(cases) - len(todo)
-    with ProcessPoolExecutor(max_workers=args.workers) as executor:
-        jobs = [executor.submit(run_one, directory, *args_) for args_ in inputs(todo, args.data)]
-        for task in as_completed(jobs):
-            label = task.result()
-            done += 1
-            print(f"{done}/{len(cases)} {label} after {time.monotonic() - begin:.1f}s", flush=True)
+    if args.verify:
+        verify(directory, cases, DATA)
+        print(f"Verified {len(cases)} workloads and {len(cases) * len(METHODS)} schedules")
+    else:
+        todo = [c for c in cases if not (directory / (c.label + ".npz")).exists()]
+        begin = time.monotonic()
+        with ProcessPoolExecutor(max_workers=args.workers) as executor:
+            jobs = [executor.submit(run_one, directory, *params) for params in inputs(todo)]
+            for i, task in enumerate(as_completed(jobs), len(cases)-len(todo)+1):
+                print(f"{i}/{len(cases)} {task.result()} after {time.monotonic()-begin:.1f}s", flush=True)
     summarize(directory, cases)
 
 

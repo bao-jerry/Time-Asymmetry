@@ -1,4 +1,4 @@
-"""Reference checks for the preemptive OPT lower bounds in Appendix C."""
+"""Reference checks for the preemptive OPT lower bounds in Appendix D."""
 
 import math
 import unittest
@@ -9,7 +9,7 @@ from random import Random
 
 import numpy as np
 
-from bounds import SCALE, Prices, burst_total, continuous_total
+from bounds import percentile, SCALE, Prices, burst_total, continuous_total
 
 
 def optimum(rows, M, *, preempt=True):
@@ -50,7 +50,7 @@ def optimum(rows, M, *, preempt=True):
 
 
 def literal_minimum(s, o, prices):
-    """Enumerate every relevant b in C.1 and sum charges token by token."""
+    """Enumerate every relevant b in D.1 and sum charges token by token."""
     return min(
         b + o + sum((s + k) * price for k, price in enumerate(prices[b : b + o], 1))
         for b in range(len(prices) + 1)
@@ -137,6 +137,22 @@ class TestBounds(unittest.TestCase):
                 s = rng.randint(1, M - 1)
                 rows.append((0, s, rng.randint(1, M - s)))
             self.assertEqual(burst_total(np.array(rows), M), literal_burst(rows, M))
+
+    def test_percentile_bounds_against_all_subsets(self):
+        rng = Random(418)
+        for n in range(1, 13):
+            s = np.array([rng.randint(1, 16) for _ in range(n)])
+            o = np.array([rng.randint(1, 13) for _ in range(n)])
+            M = int(max(s + o))
+            v = np.array([sum(a + j for j in range(1, b + 1)) for a, b in zip(s, o)])
+            for q in (50, 95, 99, 100):
+                k = math.ceil(Fraction(n * q, 100))
+                candidates = combinations(range(n), k)
+                lower = min(max(max(o[i] for i in subset),
+                                math.ceil(sum(v[i] for i in subset) / M))
+                            for subset in candidates)
+                self.assertEqual(percentile(o, v, M, q), lower)
+                self.assertEqual(percentile(o, v, None, q), sorted(o)[k - 1])
 
     def test_finite_continuous_bound(self):
         for times in [(0, 1, 1), (0, 2, 8), (5, 5, 6)]:

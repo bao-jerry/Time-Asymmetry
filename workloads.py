@@ -19,6 +19,7 @@ SEEDS = (2026121801, 2026121802, 2026121803)
 ADVERSARIAL_LENGTHS = (32, 64, 128, 256, 512)
 SIZES = (1000, 4000, 10000, 40000, 100000)
 LOADS = (0.25, 0.50, 0.75, 0.90, 0.98)
+PERCENTILES = (95, 99)
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,7 @@ class Case:
 
 
 def theorem_burst(L, m):
-    """Corollary 4.1, Appendix E. The construction fixes both M and n."""
+    """Corollary 4.1, Appendix G. The construction fixes both M and n."""
     if L < 1 or m < 1:
         raise ValueError("L and m must be positive integers")
     p = L + 1

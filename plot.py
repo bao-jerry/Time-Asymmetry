@@ -1,9 +1,8 @@
-"""Regenerate Figures 1-3, Table 2 and the Section 8.1 percentages."""
+"""Plot trace latency and the two adversarial metrics from the paired sweep."""
 
 import argparse
 import csv
 from collections import defaultdict
-from fractions import Fraction
 from itertools import product
 from pathlib import Path
 from statistics import fmean
@@ -56,33 +55,12 @@ def read_runs(directory):
             if seed in groups[key]:
                 raise ValueError(f"Duplicate {key}, seed {seed}")
             total = int(row["total_latency"])
-            groups[key][seed] = (total / int(row["opt_lower_total"]), Fraction(total, int(row["n"])))
+            groups[key][seed] = total / int(row["opt_lower_total"])
     expected = {key for s, xs in SWEEPS.items()
                 for key in product([s], TRACES, CAPACITIES, xs, METHODS)}
     if set(groups) != expected or any(set(g) != set(SEEDS) for g in groups.values()):
         raise ValueError("Incomplete trace sweep")
-    points = {k: fmean(ratio for ratio, _ in g.values()) for k, g in groups.items()}
-    latencies = {k: sum(lat for _, lat in g.values()) / len(g) for k, g in groups.items()}
-    return points, latencies
-
-
-def compare(directory, points, latencies):
-    """Count Table 2 wins from exact mean latencies before rounding."""
-    cases = [key[:-1] for key in points if key[-1] == "time_asymmetry"]
-    for setting in SWEEPS:
-        values = [points[*c, "time_asymmetry"] for c in cases if c[0] == setting]
-        print(f"{setting} within 1.05x: {sum(v <= 1.05 for v in values) / len(values):.1%}")
-    with (directory / "table2.csv").open("w", newline="") as file:
-        writer = csv.writer(file)
-        writer.writerow(["baseline", "wins", "ties", "losses", "worst_loss_pct"])
-        for method in METHODS:
-            if method == "time_asymmetry":
-                continue
-            changes = [latencies[*c, "time_asymmetry"] / latencies[*c, method] - 1 for c in cases]
-            wins = sum(d < 0 for d in changes)
-            losses = [d for d in changes if d > 0]
-            worst = float(100 * max(losses)) if losses else ""
-            writer.writerow([method, wins, changes.count(0), len(losses), worst])
+    return {k: fmean(g.values()) for k, g in groups.items()}
 
 
 def axis(ax, burst, xs, series, detail):
@@ -151,25 +129,24 @@ def plot_trace(directory, setting, points):
     plt.close(fig)
 
 
-def plot_adversarial(directory):
-    """Plot the final m=4 cases. The five baselines have identical start counts."""
-    with (directory / "adversarial.csv").open(newline="") as file:
-        rows = sorted(csv.DictReader(file), key=lambda r: int(r["L"]))
-    lengths = [int(row["L"]) for row in rows]
-    if tuple(lengths) != ADVERSARIAL_LENGTHS or any(int(r["multiplier"]) != 4 for r in rows):
-        raise ValueError("Expected the final Corollary 4.1 sweep with m=4")
-    fig, ax = plt.subplots(figsize=(8.6, 4.8))
-    fig.subplots_adjust(left=0.108, right=0.974, top=0.795, bottom=0.226)
+def adversarial_panel(ax, rows, lengths, throughput, paired):
     ax.set_xscale("log", base=2)
     ax.set_xticks(lengths, [str(x) for x in lengths])
     ax.xaxis.set_minor_locator(NullLocator())
     ax.set_xlabel(r"Output length $L$ (tokens)", labelpad=6, fontsize=11)
-    ax.set_ylabel("Mean latency / OPT lower bound", labelpad=10, fontsize=11)
-    ax.set_ylim(0.95, 2.05)
-    ticks = [1 + i / 5 for i in range(6)]
+    if throughput:
+        if not paired:
+            ax.set_ylabel("Throughput / [upper bound on OPT throughput]", labelpad=10, fontsize=11)
+        ax.set_ylim(0.45 if paired else 0.39, 1.05 if paired else 1.09)
+        ticks = [i / 10 for i in range(5 if paired else 4, 11)]
+    else:
+        if not paired:
+            ax.set_ylabel("Mean latency / [lower bound on OPT latency]", labelpad=10, fontsize=11)
+        ax.set_ylim(0.95, 2.05)
+        ticks = [1 + i / 5 for i in range(6)]
     ax.set_yticks(ticks, [f"{t:.1f}\u00d7" for t in ticks])
     ax.tick_params(length=0, pad=6)
-    ax.margins(x=0.065)
+    ax.margins(x=0.108 if paired else 0.065)
     for y in ticks:
         edge = y in (1, 2)
         ax.axhline(
@@ -179,10 +156,13 @@ def plot_adversarial(directory):
             ls=(0, (4, 3)) if edge else "-",
             zorder=0,
         )
-    for key, label, color, marker, offset in [
-        ("time_asymmetry_over_lower", "Time-Asymmetry", STYLES["time_asymmetry"][1], "o", 11),
-        ("baseline_over_lower", "FCFS, SJF, Sorted-F, SVF, and AOG", "#b14a06", "s", -12),
+    for method, label, color, marker, offset in [
+        ("time_asymmetry", "Time-Asymmetry", STYLES["time_asymmetry"][1], "o", 11),
+        ("baseline", "FCFS, SJF, Sorted-F, SVF, and AOG", "#b14a06", "s", -12),
     ]:
+        if paired and throughput:
+            offset = -offset
+        key = method + ("_share" if throughput else "_over_lower")
         ys = [float(row[key]) for row in rows]
         ax.plot(
             lengths,
@@ -205,44 +185,73 @@ def plot_adversarial(directory):
                 ha="center",
                 va="bottom" if offset > 0 else "top",
                 color=color,
-                fontsize=9.5,
+                fontsize=8.6 if paired else 9.5,
                 weight="bold",
             )
-    fig.legend(
-        *ax.get_legend_handles_labels(),
-        loc="upper center",
-        bbox_to_anchor=(0.5, 0.905),
-        ncol=2,
-        frameon=False,
-        fontsize=10.5,
-        handlelength=2.6,
+
+
+def plot_adversarial(directory):
+    """Plot the final m=4 cases. The five baselines have identical start counts."""
+    with (directory / "adversarial.csv").open(newline="") as file:
+        rows = sorted(csv.DictReader(file), key=lambda r: int(r["L"]))
+    lengths = [int(row["L"]) for row in rows]
+    if tuple(lengths) != ADVERSARIAL_LENGTHS or any(int(r["multiplier"]) != 4 for r in rows):
+        raise ValueError("Expected the final Corollary 4.1 sweep with m=4")
+    fig, axes = plt.subplots(1, 2, figsize=(7.8, 4.45))
+    fig.subplots_adjust(left=0.064, right=0.99, top=0.77, bottom=0.15, wspace=0.18)
+    titles = (
+        r"(a) Upper bound for  $\frac{\mathbf{Scheduler\ Latency}}{\mathbf{OPT\ Latency}}$",
+        r"(b) Lower bound for  $\frac{\mathbf{Scheduler\ Throughput}}{\mathbf{OPT\ Throughput}}$",
     )
-    fig.text(
-        0.54,
-        0.047,
-        r"Adversarial bursts from Corollary 4.1 with $m=4$. Burst size $n$ and memory capacity $M$ increase with $L$.",
-        ha="center",
-        color="#43596b",
-        fontsize=9.5,
-    )
-    width, height = fig.get_size_inches()
-    fig.text(
-        0.5,
-        1 - 0.12 / height,
-        r"Upper Bound on  $\frac{\mathbf{Scheduler\ Latency}}{\mathbf{OPT\ Latency}}$",
-        size=18,
-        weight="bold",
-        ha="center",
-        va="center",
-    )
-    bounds = Bbox.from_bounds(0, 0, width, height + 0.32)
-    fig.savefig(directory / "adversarial.pdf", bbox_inches=bounds)
+    for ax, throughput, title in zip(axes, (False, True), titles):
+        adversarial_panel(ax, rows, lengths, throughput, paired=True)
+        ax.set_title(title, fontsize=11.5, weight="bold", pad=16)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=2,
+               frameon=False, fontsize=11, handlelength=2.6)
+    fig.savefig(directory / "adversarial_combined.pdf")
     plt.close(fig)
+
+    for throughput in (False, True):
+        fig, ax = plt.subplots(figsize=(8.6, 4.8))
+        fig.subplots_adjust(left=0.108, right=0.974, top=0.795, bottom=0.226)
+        adversarial_panel(ax, rows, lengths, throughput, paired=False)
+        fig.legend(
+            *ax.get_legend_handles_labels(),
+            loc="upper center",
+            bbox_to_anchor=(0.5, 0.905),
+            ncol=2,
+            frameon=False,
+            fontsize=10.5,
+            handlelength=2.6,
+        )
+        fig.text(
+            0.54,
+            0.047,
+            r"Adversarial bursts from Corollary 4.1 with $m=4$. Burst size $n$ and memory capacity $M$ increase with $L$.",
+            ha="center",
+            color="#43596b",
+            fontsize=9.5,
+        )
+        width, height = fig.get_size_inches()
+        fig.text(
+            0.5,
+            1 - 0.12 / height,
+            "Burst throughput as a share of the OPT upper bound" if throughput else
+            r"Upper Bound on  $\frac{\mathbf{Scheduler\ Latency}}{\mathbf{OPT\ Latency}}$",
+            size=18,
+            weight="bold",
+            ha="center",
+            va="center",
+        )
+        bounds = Bbox.from_bounds(0, 0, width, height + 0.32)
+        filename = "adversarial_throughput.pdf" if throughput else "adversarial.pdf"
+        fig.savefig(directory / filename, bbox_inches=bounds)
+        plt.close(fig)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, required=True, help="Results directory")
+    parser.add_argument("--out", type=Path, default=Path("results"), help="Results directory")
     directory = parser.parse_args().out
     plt.rcParams.update(
         {
@@ -258,8 +267,7 @@ if __name__ == "__main__":
         }
     )
     plot_adversarial(directory)
-    points, latencies = read_runs(directory)
-    compare(directory, points, latencies)
+    points = read_runs(directory)
     plt.rcdefaults()
     plt.rcParams.update({
         "pdf.fonttype": 42, "axes.spines.top": False, "axes.spines.right": False,

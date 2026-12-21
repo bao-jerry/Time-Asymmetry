@@ -1,4 +1,6 @@
-"""Exact evaluation of the preemptive OPT bounds in Theorems C.1 and C.2."""
+"""Lower bounds on mean and percentile latency for preemptive OPT."""
+
+import numpy as np
 
 from bisect import bisect_right
 from collections import Counter
@@ -51,7 +53,7 @@ class Prices:
         return self._at(self.segments[bisect_right(self.ends, t)], t)
 
     def minimum(self, s, o):
-        """Minimize the scaled C.1 inner cost over every integer start.
+        """Minimize the scaled D.1 inner cost over every integer start.
 
         If W(b) is the weighted token charge, telescoping gives
         W(b)-W(b+1) = s*price[b] + sum(price[b:b+o]) - (s+o)*price[b+o].
@@ -82,7 +84,7 @@ def burst_total(requests, M):
     The weights need not be optimal to certify the bound.
     """
     if len(requests) == 0 or any(int(a) != 0 for a in requests[:, 0]):
-        raise ValueError("C.1 requires a nonempty burst at time zero")
+        raise ValueError("D.1 requires a nonempty burst at time zero")
     M = int(M)
     pairs = Counter((int(s), int(o)) for _, s, o in requests)
     return burst_counts(pairs, M)
@@ -117,5 +119,25 @@ def burst_counts(pairs, M):
 
 
 def continuous_total(requests):
-    """Finite-sample C.2. Each request must decode at least o timesteps."""
+    """Finite-sample D.4. Each request must decode at least o timesteps."""
     return sum(map(int, requests[:, 2]))
+
+
+def percentile(outputs, volumes, M, q):
+    """Necessary time to complete ceil(q*n/100) requests, M=None for a stream."""
+    k = (q * len(outputs) + 99) // 100
+    lo = int(np.partition(outputs, k - 1)[k - 1])
+    if M is None:
+        return lo
+    # At least k outputs are short enough at every tested deadline.
+    # Only the k least expensive eligible requests need be considered.
+    hi = max(int(outputs.max()), (int(volumes.sum()) + M - 1) // M)
+    while lo < hi:
+        d = (lo + hi) // 2
+        eligible = volumes[outputs <= d]
+        work = int(np.partition(eligible, k - 1)[:k].sum())
+        if work <= d * M:
+            hi = d
+        else:
+            lo = d + 1
+    return lo
