@@ -1,4 +1,4 @@
-# Experimental Code for *Time Asymmetry and the Fundamental Limits of Optimal LLM Scheduling*
+# Experimental Code for *Time Asymmetry, Clairvoyance, and the Fundamental Limits of Optimal LLM Scheduling*
 
 **Jerry Bao**
 
