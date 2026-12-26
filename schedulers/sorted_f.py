@@ -1,12 +1,10 @@
 """Wang, Ye and Zhou, https://arxiv.org/pdf/2508.06133v5.
 
 Burst: Sorted-F using Local Swap Search (Algorithms 1 and 3, EC.6.2).
-This heuristic does not have the 40x guarantee of exact batch selection.
-Continuous: Sorted-F-Online (Sections 6 and 7.1). The paper does not
-specify which 300 pending requests to plan when more are waiting. We take
-the earliest arrivals, breaking ties by input index. The refresh interval
-is measured from the last refresh. Between refreshes new arrivals are
-appended in arrival order.
+Continuous: Sorted-F-Online (Sections 6 and 7.1). Each refresh selects the
+earliest 300 pending requests for batch planning, breaking ties by input
+index. The refresh interval is measured from the last refresh. Between
+refreshes new arrivals are appended in arrival order.
 
 The capacity is M token slots, with usage s+k for output token k starting
 at k=1. Return each request's integer start time, in input order.

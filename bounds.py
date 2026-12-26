@@ -53,7 +53,7 @@ class Prices:
         return self._at(self.segments[bisect_right(self.ends, t)], t)
 
     def minimum(self, s, o):
-        """Minimize the scaled D.1 inner cost over every integer start.
+        """Minimize the scaled per-request cost over every integer start.
 
         If W(b) is the weighted token charge, telescoping gives
         W(b)-W(b+1) = s*price[b] + sum(price[b:b+o]) - (s+o)*price[b+o].
@@ -76,7 +76,7 @@ class Prices:
 
 
 def burst_total(requests, M):
-    """Return a lower bound on total latency and the chosen price horizon shift.
+    """Return a lower bound on total latency.
 
     Use inverse volumes as price decreases, in ascending volume order.
     Allocate each volume its share of the cumulative processing time at full
@@ -84,7 +84,7 @@ def burst_total(requests, M):
     The weights need not be optimal to certify the bound.
     """
     if len(requests) == 0 or any(int(a) != 0 for a in requests[:, 0]):
-        raise ValueError("D.1 requires a nonempty burst at time zero")
+        raise ValueError("The burst bound requires a nonempty burst at time zero")
     M = int(M)
     pairs = Counter((int(s), int(o)) for _, s, o in requests)
     return burst_counts(pairs, M)
@@ -98,7 +98,7 @@ def burst_counts(pairs, M):
     for (s, o), count in pairs.items():
         volumes[s * o + o * (o + 1) // 2] += count
         trivial += count * o
-    best = (trivial, None)
+    best = trivial
     mean = trivial // n
     ordered = sorted(volumes.items())
     for shift in sorted({0, mean // 2, mean}):
@@ -113,13 +113,12 @@ def burst_counts(pairs, M):
         prices = Prices(drops)
         numerator = sum(count * prices.minimum(s, o) for (s, o), count in pairs.items())
         lower = -(-(numerator - M * prices.total) // SCALE)
-        if lower > best[0]:
-            best = (lower, shift)
+        best = max(best, lower)
     return best
 
 
 def continuous_total(requests):
-    """Finite-sample D.4. Each request must decode at least o timesteps."""
+    """Each request must decode for at least o timesteps."""
     return sum(map(int, requests[:, 2]))
 
 

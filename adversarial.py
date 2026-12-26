@@ -1,4 +1,4 @@
-"""Exact simulation of the identical requests in Corollary 4.1.
+"""Exact simulation of adversarial bursts of identical requests.
 
 The paper's construction changes M and n as well as L. For each L, m is
 the scale parameter. All five comparison policies start M/(L+1) requests
@@ -100,6 +100,6 @@ def measure(case, counts):
     change[L:] -= (L + 2) * counts[:-L]
     peak = int(np.cumsum(change).max())
     if peak > case.M:
-        raise ValueError("Corollary 4.1 schedule exceeded capacity")
+        raise ValueError("Adversarial schedule exceeded capacity")
     total = case.n * L + int(np.arange(len(counts), dtype=np.int64) @ counts)
-    return total, case.n - int(counts[0]), peak
+    return total, peak

@@ -1,4 +1,4 @@
-"""Compare optimized Time-Asymmetry with a literal simulation of Appendix B."""
+"""Compare optimized Time-Asymmetry with a literal implementation of the scheduling algorithm."""
 
 import unittest
 from math import isqrt

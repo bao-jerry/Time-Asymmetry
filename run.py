@@ -35,13 +35,13 @@ def fingerprint(x):
     return sha256(x.astype("<i8", copy=False).tobytes()).hexdigest()
 
 
-def evaluate(case, x, rate, horizon, mean_volume, saved=None):
+def evaluate(case, x, horizon, mean_volume, saved=None):
     M = case.M
     digest = fingerprint(x)
     result = {"requests": x}
     if case.L:
         n = case.n
-        lower, _ = bounds.burst_counts({(1, case.L): n}, M)
+        lower = bounds.burst_counts({(1, case.L): n}, M)
         max_time_lower = max(case.L, (n * mean_volume + M - 1) // M)
         quantiles = {}
         grouped = adversarial.grouped_schedules(case)
@@ -58,7 +58,7 @@ def evaluate(case, x, rate, horizon, mean_volume, saved=None):
             raise ValueError("Invalid input order or type")
         if min(s.min(), o.min()) < 1 or int((s + o).max()) > M:
             raise ValueError("Invalid request size")
-        lower, _ = bounds.burst_total(x, M) if case.n else (bounds.continuous_total(x), None)
+        lower = bounds.burst_total(x, M) if case.n else bounds.continuous_total(x)
         volumes = s * o + o * (o + 1) // 2
         max_time_lower = ""
         if case.n:
@@ -69,7 +69,7 @@ def evaluate(case, x, rate, horizon, mean_volume, saved=None):
     for method in METHODS:
         if case.L:
             key = "time_asymmetry_counts" if method == "time_asymmetry" else "baseline_counts"
-            total, _, peak = metrics[key]
+            total, peak = metrics[key]
             last = int(np.flatnonzero(grouped[key])[-1]) + case.L
             tails = {}
         else:
@@ -116,10 +116,10 @@ def evaluate(case, x, rate, horizon, mean_volume, saved=None):
     return result, rows
 
 
-def run_one(directory, case, x, rate, horizon, mean_volume):
+def run_one(directory, case, x, horizon, mean_volume):
     directory = Path(directory)
     path = directory / (case.label + ".npz")
-    result, rows = evaluate(case, x, rate, horizon, mean_volume)
+    result, rows = evaluate(case, x, horizon, mean_volume)
     temp = path.with_suffix(".tmp")
     with temp.open("wb") as f:
         np.savez_compressed(f, **result, rows=json.dumps(rows))
@@ -129,11 +129,11 @@ def run_one(directory, case, x, rate, horizon, mean_volume):
 
 def verify(directory, cases, data):
     """Regenerate the inputs and recompute all metrics from saved start times."""
-    for case, x, rate, horizon, mean in inputs(cases, data):
+    for case, x, horizon, mean in inputs(cases, data):
         with np.load(directory / (case.label + ".npz")) as saved:
             if not np.array_equal(x, saved["requests"]):
                 raise ValueError(f"Workload mismatch for {case.label}")
-            _, rows = evaluate(case, x, rate, horizon, mean, saved)
+            _, rows = evaluate(case, x, horizon, mean, saved)
             if rows != json.loads(str(saved["rows"])):
                 raise ValueError(f"Measurement mismatch for {case.label}")
 

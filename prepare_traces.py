@@ -1,9 +1,8 @@
-"""Recreate the four Section 8 trace arrays in the simulator's data directory."""
+"""Recreate the four trace arrays in the simulator's data directory."""
 
 import hashlib
 import json
 import shutil
-from pathlib import Path
 from urllib.request import urlopen
 
 import numpy as np

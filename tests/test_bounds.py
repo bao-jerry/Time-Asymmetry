@@ -1,4 +1,4 @@
-"""Reference checks for the preemptive OPT lower bounds in Appendix D."""
+"""Reference checks for the preemptive OPT lower bounds."""
 
 import math
 import unittest
@@ -50,7 +50,7 @@ def optimum(rows, M, *, preempt=True):
 
 
 def literal_minimum(s, o, prices):
-    """Enumerate every relevant b in D.1 and sum charges token by token."""
+    """Enumerate every relevant start time and sum charges token by token."""
     return min(
         b + o + sum((s + k) * price for k, price in enumerate(prices[b : b + o], 1))
         for b in range(len(prices) + 1)
@@ -61,7 +61,7 @@ def literal_burst(rows, M):
     """Evaluate all three shifts independently with fractions and dense arrays."""
     volumes = sorted(sum(s + k for k in range(1, o + 1)) for _, s, o in rows)
     total = sum(o for _, _, o in rows)
-    best = (total, None)
+    best = total
     mean = total // len(rows)
     for shift in sorted({0, mean // 2, mean}):
         drops = []
@@ -73,8 +73,7 @@ def literal_burst(rows, M):
         prices = [sum(drops[t:]) for t in range(len(drops))]
         objective = sum(literal_minimum(s, o, prices) for _, s, o in rows)
         bound = math.ceil(objective - M * sum(prices))
-        if bound > best[0]:
-            best = bound, shift
+        best = max(best, bound)
     return best
 
 
@@ -118,7 +117,7 @@ class TestBounds(unittest.TestCase):
         rows = [(0, 1, 2)] * 3
         self.assertEqual(optimum(rows, 4), 10)
         self.assertEqual(optimum(rows, 4, preempt=False), 12)
-        self.assertEqual(burst_total(np.array(rows), 4)[0], 9)
+        self.assertEqual(burst_total(np.array(rows), 4), 9)
 
     def test_every_three_request_burst_through_capacity_five(self):
         for M in range(2, 6):
@@ -126,7 +125,7 @@ class TestBounds(unittest.TestCase):
             for rows in combinations_with_replacement(types, 3):
                 actual = burst_total(np.array(rows, dtype=np.int64), np.int64(M))
                 self.assertEqual(actual, literal_burst(rows, M), (rows, M))
-                self.assertLessEqual(actual[0], optimum(rows, M), (rows, M))
+                self.assertLessEqual(actual, optimum(rows, M), (rows, M))
 
     def test_integer_ceiling_duplicates_and_shift_selection(self):
         rng = Random(813)

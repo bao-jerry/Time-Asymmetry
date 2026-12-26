@@ -26,8 +26,8 @@ class Workloads(unittest.TestCase):
         np.testing.assert_array_equal(x, y[:28])
         np.testing.assert_array_equal(x[:, 1], x[:, 2] + 1)
         c = Case("azure_code", 10, 21, rho=0.5, expected=100, min_steps=1)
-        x, rate, steps = workload(c, self.pool, self.mean)
-        self.assertEqual((rate, steps), (0.5, 200))
+        x, steps = workload(c, self.pool, self.mean)
+        self.assertEqual(steps, 200)
         np.testing.assert_array_equal(x[:, 1], x[:, 2] + 1)
         draws = np.random.default_rng([21, 1, 1, 1]).poisson(0.5, size=200)
         np.testing.assert_array_equal(np.bincount(x[:, 0], minlength=200), draws)
@@ -42,8 +42,8 @@ class Workloads(unittest.TestCase):
                 for n, rho in [(55, 0), (0, 0.8)]
             ]
             for c in cases:
-                x, rate, steps = workload(c, self.pool, self.mean)
-                run.run_one(p, c, x, rate, steps, self.mean)
+                x, steps = workload(c, self.pool, self.mean)
+                run.run_one(p, c, x, steps, self.mean)
             run.summarize(p, cases)
             with (p / "runs.csv").open() as f:
                 rows = list(csv.DictReader(f))
@@ -68,10 +68,10 @@ class Workloads(unittest.TestCase):
 
     def test_theorem_burst(self):
         case = theorem_burst(5, 2)
-        _, x, rate, steps, mean = next(inputs([case]))
+        _, x, steps, mean = next(inputs([case]))
         self.assertEqual((case.M, case.n, mean), (240, 480, 20))
         np.testing.assert_array_equal(x, [[0, 1, 5, 480]])
-        schedules, rows = run.evaluate(case, x, rate, steps, mean)
+        schedules, rows = run.evaluate(case, x, steps, mean)
         self.assertEqual(set(schedules), {"requests", "time_asymmetry_counts", "baseline_counts"})
         for row in rows:
             self.assertEqual(row["makespan_lower"], 40)
@@ -82,11 +82,11 @@ class Workloads(unittest.TestCase):
         for L in (1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17):
             for m in (1, 2):
                 case = theorem_burst(L, m)
-                _, x, rate, steps, mean = next(inputs([case]))
-                grouped, rows = run.evaluate(case, x, rate, steps, mean)
+                _, x, steps, mean = next(inputs([case]))
+                grouped, rows = run.evaluate(case, x, steps, mean)
                 expanded = np.repeat(x[:, :3], case.n, axis=0)
                 plain = Case("reference", case.M, 1, n=case.n)
-                schedules, reference = run.evaluate(plain, expanded, rate, steps, mean)
+                schedules, reference = run.evaluate(plain, expanded, steps, mean)
                 for row, expected in zip(rows, reference, strict=True):
                     method = row["method"]
                     with self.subTest(L=L, m=m, method=method):
@@ -112,7 +112,7 @@ class Workloads(unittest.TestCase):
         # arrive a step later and therefore have one less step of latency.
         arrivals = [0] * 10 + [1] * 10
         x = np.array([(a, 2, 2) for a in arrivals], dtype=np.int64)
-        _, rows = run.evaluate(Case("azure_chat", 4, 1, rho=0.5), x, 1, 2, 7)
+        _, rows = run.evaluate(Case("azure_chat", 4, 1, rho=0.5), x, 2, 7)
         for row in rows:
             self.assertEqual((row["P95"], row["P99"]), (37, 39))
             self.assertEqual((row["P95_lower_bound"], row["P99_lower_bound"]), (2, 2))
@@ -124,7 +124,7 @@ class Workloads(unittest.TestCase):
         for n, expected in [(100, (95, 99)), (101, (96, 100))]:
             x = np.array([(0, 1, o) for o in range(n, 0, -1)], dtype=np.int64)
             case = Case("azure_chat", 10000, 1, n=n)
-            _, rows = run.evaluate(case, x, 0, 0, 0)
+            _, rows = run.evaluate(case, x, 0, 0)
             for row in rows:
                 self.assertEqual((row["P95"], row["P99"]), expected)
                 self.assertEqual((row["P95_lower_bound"], row["P99_lower_bound"]), expected)

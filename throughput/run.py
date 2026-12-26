@@ -133,8 +133,7 @@ def interval(folder, trace, M, load, method, scale):
         fields = ("trace", "M", "seed", "load", "method", "scale")
         if tuple(row[k] for k in fields) != expected:
             raise ValueError(f"Mismatched run: {path}")
-        # Earlier runs stored additional counters alongside excess work.
-        values = row["excess"] if "excess" in row else [v[0] for v in row["stats"]]
+        values = row["excess"]
         if len(values) != 33 or row["H"] <= 0 or row["H"] % 32:
             raise ValueError(f"Invalid checkpoints: {path}")
         series.append((row["H"], values))

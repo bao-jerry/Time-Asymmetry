@@ -30,7 +30,7 @@ def validate(x, M, starts):
         raise ValueError("Expected one int64 start per request")
     if np.any(starts < x[:, 0]):
         raise ValueError("Request started before arrival")
-    # The studied ranges fit comfortably. Reject inputs outside exact int64 arithmetic.
+    # Reject inputs outside exact int64 arithmetic.
     if len(x) and (max(map(int, starts)) + 2 * int(M) + 1) * len(x) >= 2**62:
         raise OverflowError("Timeline exceeds safe integer range")
     peak = peak_memory(starts, x)

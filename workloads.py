@@ -1,4 +1,4 @@
-"""Inputs for the paired CPU simulations in Section 8."""
+"""Inputs for the paired CPU simulations."""
 
 from dataclasses import dataclass
 from math import ceil
@@ -47,7 +47,7 @@ class Case:
 
 
 def theorem_burst(L, m):
-    """Corollary 4.1, Appendix G. The construction fixes both M and n."""
+    """Construct an adversarial burst with capacity M and size n determined by L and m."""
     if L < 1 or m < 1:
         raise ValueError("L and m must be positive integers")
     p = L + 1
@@ -77,15 +77,15 @@ def workload(case, pool, mean_volume):
     if case.L:
         # A single (arrival, prompt, output, count) row represents the entire burst.
         if case != theorem_burst(case.L, case.m):
-            raise ValueError("Inconsistent Corollary 4.1 parameters")
-        return np.array([[0, 1, case.L, case.n]], dtype=np.int64), 0, 0
+            raise ValueError("Inconsistent adversarial burst parameters")
+        return np.array([[0, 1, case.L, case.n]], dtype=np.int64), 0
     trace_id = list(TRACES).index(case.trace)
     if case.n:
         if case.n < 1 or case.rho:
             raise ValueError("Invalid burst specification")
         seed = [case.seed, trace_id, 0]
         arrivals = np.zeros(case.n, dtype=np.int64)
-        rate = horizon = 0
+        horizon = 0
     else:
         if not 0 < case.rho < 1 or case.expected < 1 or case.min_steps < 1:
             raise ValueError("Invalid Poisson parameters")
@@ -97,7 +97,7 @@ def workload(case, pool, mean_volume):
     if not len(arrivals):
         raise ValueError("Empty stream. Use a longer observation window.")
     indices = np.random.default_rng(seed + [0]).integers(len(pool), size=len(arrivals))
-    return np.column_stack((arrivals, pool[indices])), rate, horizon
+    return np.column_stack((arrivals, pool[indices])), horizon
 
 
 def inputs(cases, data=DATA):

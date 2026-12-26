@@ -1,4 +1,4 @@
-"""Measure or summarize the Time-Asymmetry CPU costs reported in Section 8.1."""
+"""Measure or summarize Time-Asymmetry CPU scheduling costs."""
 
 import argparse
 import csv

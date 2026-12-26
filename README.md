@@ -1,16 +1,16 @@
-# Experimental Code for *Optimal LLM Scheduling: What Is Impossible vs. What Is Achievable*
+# Experimental Code for *Time Asymmetry and the Fundamental Limits of Optimal LLM Scheduling*
 
 **Jerry Bao**
 
-**Paper:** [arXiv:2612.35423](https://arxiv.org/abs/2612.35423)
+**Paper:** [arXiv:2612.35423](https://arxiv.org/abs/2612.35423) (earlier version)
 
 ## Abstract
 
-Up to now, formulating an LLM scheduling algorithm that approaches the mean end-to-end request latency of the *optimal scheduler* has remained an open problem. Currently, the strongest-known performance guarantees are achieved by *clairvoyant* schedulers, which are schedulers that know the output lengths of requests ahead of time. However, even the Smallest Volume First (SVF) scheduling algorithm, a state-of-the-art clairvoyant scheduler, only guarantees that its latency is no more than approximately 3× that of the optimal scheduler—a relatively loose bound. In this paper, we investigate two fundamental open problems in LLM scheduling theory: 1) Does there exist any *non-clairvoyant* scheduler that approaches the optimal latency scheduler's performance? 2) How does one construct a scheduler that approaches the performance of the optimal latency scheduler? We prove that the answer to the first question, as it turns out, is “no”. Subsequently, we introduce a *clairvoyant* polynomial-time scheduler called *Time-Asymmetry*, the very first LLM scheduling algorithm to provably approach the optimal latency scheduler's performance on nontrivial request workloads. Indeed, given that solving for the *exact optimal* scheduler is known to be strongly NP-hard, polynomial-time *asymptotically optimal* schedulers like Time-Asymmetry may be the best schedulers one can theoretically hope for. Finally, through simulations, we empirically demonstrate that Time-Asymmetry outperforms contemporary LLM scheduling algorithms that have some of the strongest proven latency guarantees at the time this paper was written. Moreover, the contemporary scheduling algorithms we benchmarked against were themselves clairvoyant, giving Time-Asymmetry no unique informational advantage.
+Up to now, formulating an LLM scheduling algorithm that approaches the performance of the hypothetical *optimal scheduler* has remained an unsolved challenge. Currently, the strongest-known theoretical performance guarantees are achieved by *clairvoyant* scheduling algorithms, which are schedulers that know the output lengths of requests ahead of time. However, even the Smallest Volume First (SVF) scheduling algorithm, a state-of-the-art clairvoyant scheduler, only guarantees that its mean request latency is no more than approximately 3× that of the optimal scheduler—a relatively loose bound. In this paper, we answer two foundational open problems in LLM scheduling theory: 1) Does there exist any *non-clairvoyant* scheduler that can approach the optimal scheduler's performance? 2) Can one construct a concrete scheduling algorithm that approaches the optimal scheduler's performance? We will start by characterizing several general families of LLM scheduling algorithms that we prove fundamentally cannot approach the optimal scheduler's performance, including the family of non-clairvoyant schedulers. This will subsequently motivate our formulation of a clairvoyant polynomial-time scheduling algorithm called *Time-Asymmetry*—the very first LLM scheduling algorithm to provably approach the optimal scheduler's performance on nontrivial request workloads. Finally, through simulations, we will empirically demonstrate that Time-Asymmetry outperforms contemporary LLM scheduling algorithms that had some of the strongest proven performance guarantees prior to this paper, including other state-of-the-art clairvoyant schedulers.
 
 ## Reproduce Section 8 from saved results
 
-Use Python 3.12 and run the commands from the repository root. The recorded measurements are included, so you can regenerate [Figure 1](results/trace_burst.pdf), [Figure 2](results/trace_continuous.pdf), [Figure 3](results/adversarial_combined.pdf) and [Tables 2–6](results/tables.pdf) ([CSV](results/tables.csv)) without downloading traces.
+Use Python 3.12 and run the commands from the repository root. The recorded measurements are included, so you can regenerate [Figure 2](results/trace_burst.pdf), [Figure 3](results/trace_continuous.pdf), [Figure 4](results/adversarial_combined.pdf) and [Tables 2–6](results/tables.pdf) ([CSV](results/tables.csv)) from Appendix E of the revised manuscript without downloading traces.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -19,7 +19,7 @@ python -B tables.py --out results
 python -B overhead.py --out results
 ```
 
-Tables 2–5 report Time-Asymmetry's average percentage improvement over each baseline. Table 6 compares latency with lower bounds on the optimum and throughput with upper bounds. The overhead script reports median CPU scheduling times from the saved measurements.
+The paper's Tables 2–5 (page 1 of the generated PDF) report Time-Asymmetry's average percentage improvement over each baseline. Table 6 (page 2) compares latency with lower bounds on the optimum and throughput with upper bounds. The overhead script reports median CPU scheduling times from the saved measurements.
 
 ## Rerun the simulations
 
